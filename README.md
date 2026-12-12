@@ -123,10 +123,12 @@ explicit `_federationlab` suffix:
 - `ResourceCriticality_federationlab`
 - `PrincipalResourceAccess_federationlab`
 
-The checked-in KQL starts with `let` bindings for those exact names. If the
-preview generates different table names, change only the right-hand sides of
-the bindings in your private working copy. Keep the logical aliases on the
-left so the rest of the query remains reusable.
+If the preview generates different table names, replace the two suffixed
+table references in a private working copy. Keep the logical aliases intact.
+The two path queries assign `TenantKey = "synthetic-lab"` to these fixtures
+only. Their IDs belong to a single simulated tenant. In real data, require
+verified tenant IDs from both sources and reject missing IDs. Resolve conflicting
+resource records before joining. Never identify principals by display name.
 
 Do not broaden the connector to a production container or lakehouse. Confirm
 that the source identity can read the two intended lab tables and nothing else.
@@ -134,9 +136,11 @@ that the source identity can read the two intended lab tables and nothing else.
 ## 4. Run the KQL validations
 
 Run `queries/principal-paths.kql` first. It should return exactly two rows for
-`shadow-sync-prod-sp`, one for each synthetic resource.
+`urn:nls:synthetic:principal:shadow-sync-prod-sp`, one for each synthetic resource.
 
-Then run `queries/high-value-exposure.kql`. It should summarize:
+Then run `queries/high-value-exposure.kql`. It groups by tenant and principal ID,
+counts distinct resource IDs and returns the names and labels as sets.
+The supplied records should give these results.
 
 | Principal | Expected resource count | Risk label |
 |---|---:|---|
