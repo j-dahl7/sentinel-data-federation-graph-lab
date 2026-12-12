@@ -115,16 +115,29 @@ def load_and_validate() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
             raise ValidationError("a principalId maps to inconsistent identity metadata")
         identities[row["principalId"]] = identity
 
+    vault = "urn:nls:synthetic:resource:key-vault:crown-jewel-vault"
+    archive = "urn:nls:synthetic:resource:storage:security-archive"
+    expected_resources = {
+        (vault, "crown-jewel-vault", "Microsoft.KeyVault/vaults", "crown-jewel",
+         "Direct high-privilege access to a crown-jewel secret store"),
+        (archive, "security-archive", "Microsoft.Storage/storageAccounts", "high",
+         "Owner access to a high-value security archive"),
+    }
+    if set(normalized(resources_csv, RESOURCE_SCHEMA)) != expected_resources:
+        raise ValidationError("resource identifiers or classifications differ from the contract")
+
+    shadow = "shadow-sync-prod-sp"
+    lab = "sentinel-data-federation-lab-sp"
     expected_paths = {
-        ("shadow-sync-prod-sp", "Key Vault Secrets Officer", "UnknownDirectGrant", "simulated-bad-actor"),
-        ("shadow-sync-prod-sp", "Storage Blob Data Owner", "UnknownDirectGrant", "simulated-bad-actor"),
-        ("sentinel-data-federation-lab-sp", "Key Vault Secrets User", "InheritedPath", "expected"),
-        ("sentinel-data-federation-lab-sp", "Storage Blob Data Reader", "RoleAssignment", "expected"),
+        ("urn:nls:synthetic:principal:" + identity, identity, resource, role, source, risk)
+        for identity, resource, role, source, risk in (
+            (shadow, vault, "Key Vault Secrets Officer", "UnknownDirectGrant", "simulated-bad-actor"),
+            (shadow, archive, "Storage Blob Data Owner", "UnknownDirectGrant", "simulated-bad-actor"),
+            (lab, vault, "Key Vault Secrets User", "InheritedPath", "expected"),
+            (lab, archive, "Storage Blob Data Reader", "RoleAssignment", "expected"),
+        )
     }
-    actual_paths = {
-        (row["principalDisplayName"], row["accessRole"], row["accessSource"], row["riskLabel"])
-        for row in access_csv
-    }
+    actual_paths = set(normalized(access_csv, ACCESS_SCHEMA))
     if actual_paths != expected_paths:
         raise ValidationError("access paths do not match the companion-blog synthetic contract")
 

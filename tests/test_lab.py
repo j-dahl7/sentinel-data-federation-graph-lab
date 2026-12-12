@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +32,20 @@ class FederationLabContractTests(unittest.TestCase):
         self.assertEqual(len(rows), 4)
         self.assertEqual(sum(row["riskLabel"] == "simulated-bad-actor" for row in rows), 2)
         self.assertEqual(sum(row["riskLabel"] == "expected" for row in rows), 2)
+
+    def test_corresponding_csv_and_json_swaps_are_rejected(self):
+        for table, field, other in (("access", "resourceId", 1),
+                                    ("access", "principalId", 2),
+                                    ("resource", "criticality", 1),
+                                    ("resource", "resourceType", 1)):
+            resources, access = validator.load_and_validate()
+            rows = access if table == "access" else resources
+            rows[0][field], rows[other][field] = rows[other][field], rows[0][field]
+            with self.subTest(table=table, field=field), (
+                patch.object(validator, "load_csv", side_effect=[resources, access])
+            ), patch.object(validator, "load_json", side_effect=[resources, access]):
+                with self.assertRaises(validator.ValidationError):
+                    validator.load_and_validate()
 
     def test_fixture_identifiers_are_explicitly_synthetic(self) -> None:
         resources, access = validator.load_and_validate()
