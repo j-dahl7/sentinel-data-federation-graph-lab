@@ -65,23 +65,47 @@ class FederationLabContractTests(unittest.TestCase):
     def test_queries_keep_bounded_alias_and_graph_contracts(self) -> None:
         validator.validate_queries()
 
+    def test_duplicate_names_preserve_distinct_ids(self) -> None:
+        resources, access = validator.load_and_validate()
+        for row in resources:
+            row["resourceName"] = "same-name"
+        for row in access:
+            row["principalDisplayName"] = "same-name"
+        with patch.object(validator, "load_and_validate", return_value=(resources, access)):
+            rows = validator.joined_paths()
+        grouped = {}
+        for row in rows:
+            grouped.setdefault(row["principalId"], set()).add(row["resourceId"])
+        self.assertEqual([len(ids) for ids in grouped.values()], [2, 2])
+        query = (ROOT / "queries/high-value-exposure.kql").read_text(encoding="utf-8")
+        self.assertIn("by TenantKey, principalId", query)
+        self.assertIn("dcount(resourceId)", query)
+
     def test_queries_match_the_companion_article_contract(self) -> None:
         expected = {
             "principal-paths.kql": '''
-let ResourceCriticality = ResourceCriticality_federationlab;
-let PrincipalResourceAccess = PrincipalResourceAccess_federationlab;
-PrincipalResourceAccess
-| where principalDisplayName == "shadow-sync-prod-sp"
-| join kind=inner ResourceCriticality on resourceId
-| project principalDisplayName, resourceName, criticality, accessRole, accessSource, detectionHint, riskLabel
+let ResourceCriticality = ResourceCriticality_federationlab
+    | extend TenantKey = "synthetic-lab"
+    | where isnotempty(resourceId);
+PrincipalResourceAccess_federationlab
+| extend TenantKey = "synthetic-lab"
+| where isnotempty(principalId) and isnotempty(resourceId)
+| where principalId == "urn:nls:synthetic:principal:shadow-sync-prod-sp"
+| join kind=inner ResourceCriticality on TenantKey, resourceId
+| project TenantKey, principalId, principalDisplayName, resourceId, resourceName, criticality, accessRole, accessSource, detectionHint, riskLabel
 ''',
             "high-value-exposure.kql": '''
-let ResourceCriticality = ResourceCriticality_federationlab;
-let PrincipalResourceAccess = PrincipalResourceAccess_federationlab;
-PrincipalResourceAccess
-| join kind=inner ResourceCriticality on resourceId
+let ResourceCriticality = ResourceCriticality_federationlab
+    | extend TenantKey = "synthetic-lab"
+    | where isnotempty(resourceId);
+PrincipalResourceAccess_federationlab
+| extend TenantKey = "synthetic-lab"
+| where isnotempty(principalId) and isnotempty(resourceId)
+| join kind=inner ResourceCriticality on TenantKey, resourceId
 | where criticality in ("crown-jewel", "high")
-| summarize AccessRoles = make_set(accessRole), ResourceCount = dcount(resourceName) by principalDisplayName, riskLabel
+| summarize AccessRoles = make_set(accessRole), ResourceCount = dcount(resourceId),
+            Names = make_set(principalDisplayName), Labels = make_set(riskLabel)
+    by TenantKey, principalId
 | sort by ResourceCount desc
 ''',
             "workbook-summary.kql": '''
