@@ -199,3 +199,4 @@ needed for evidence; do not preserve exported rows from a real tenant.
 ## License
 
 MIT. Use the synthetic fixtures and queries for demos and education.
+See [LICENSE](LICENSE).
