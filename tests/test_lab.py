@@ -115,7 +115,7 @@ PrincipalResourceAccess
 | join kind=inner ResourceCriticality on resourceId
 | where criticality in ("crown-jewel", "high")
 | project principalDisplayName, resourceName, criticality, accessRole, accessSource, riskLabel
-| sort by riskLabel asc, criticality asc
+| sort by riskLabel desc, criticality asc
 ''',
             "simulated-bad-actor-paths.gql": '''
 MATCH (sp:EntraServicePrincipal)-[rel_access:CAN_ACCESS]->(r:AzureResource)
